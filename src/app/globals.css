@@ -1,0 +1,77 @@
+@import "tailwindcss";
+
+/* 品牌色与字体：黑白杂志风 + 一个强调色 */
+@theme {
+  --color-ink: #111111;
+  --color-paper: #ffffff;
+  --color-stone: #e9e6e1;
+  --color-stone-dark: #d6d1c9;
+  --color-muted: #6b6660;
+  --color-chili: #c8361e;
+
+  --font-brush: var(--font-ma-shan-zheng), "STKaiti", "KaiTi", serif;
+  --font-serif: var(--font-noto-serif), var(--font-noto-serif-sc), "Songti SC", "SimSun", Georgia, serif;
+  --font-serif-zh: var(--font-noto-serif-sc), var(--font-noto-serif), "Songti SC", "SimSun", serif;
+}
+
+@layer base {
+  html {
+    background: var(--color-stone);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  html[lang="zh-Hans"] body {
+    font-family: var(--font-serif-zh);
+  }
+  html[lang="en"] body {
+    font-family: var(--font-serif);
+  }
+  ::selection {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-chili);
+    outline-offset: 2px;
+  }
+}
+
+@utility rule {
+  border-top: 1px solid var(--color-ink);
+}
+
+@utility kicker {
+  font-size: 0.7rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+
+@utility skeleton {
+  background: linear-gradient(90deg, var(--color-stone) 0%, var(--color-stone-dark) 50%, var(--color-stone) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+/* 横向滚动的筛选标签不显示滚动条 */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

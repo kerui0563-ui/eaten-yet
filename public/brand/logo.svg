@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 48" width="220" height="48">
+  <!-- 占位 Logo：请替换为你提供的完整 Logo（白底版）。保持文件名不变即可。 -->
+  <g>
+    <circle cx="24" cy="17" r="9" fill="#111"/>
+    <path d="M10 46c0-9 6-15 14-15s14 6 14 15z" fill="#111"/>
+    <path d="M12 30h24c0 6-5 10-12 10s-12-4-12-10z" fill="#fff" stroke="#111" stroke-width="2"/>
+    <path d="M30 12 40 30M33 11 42 28" stroke="#111" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+  <text x="54" y="30" font-family="'Ma Shan Zheng','KaiTi','STKaiti',serif" font-size="26" fill="#111">吃了吗您呐</text>
+  <text x="56" y="44" font-family="Georgia,serif" font-size="9" letter-spacing="3.2" fill="#111">EATEN YET?</text>
+</svg>
