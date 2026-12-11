@@ -2,9 +2,9 @@
 
 /**
  * 首页：筛选栏 + 结果列表。
- * - 改搜索条件（关键词、菜系、区域、价格、营业中）→ 更新网址 → 服务端实时向 Google 搜索全奥克兰（SSR）。
+ * - 改搜索条件（关键词、菜系、区域、价格、营业中）→ 更新网址 → 浏览器实时向 Google 搜索全奥克兰。
  * - 改排序方式 / m → 只在浏览器里重新排序，不产生 Google 请求。
- * - "加载更多" / "按距离" → POST /api/search（位置不进网址）。
+ * - "加载更多" / "按距离" → 继续向 Google 请求（用户位置不进网址）。
  */
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -13,14 +13,15 @@ import { CUISINES, MAX_CUISINES, type CuisineKey } from "@/lib/cuisines";
 import { serializeFilters } from "@/lib/filters";
 import { getDict, type Locale } from "@/lib/i18n";
 import { meanRating, rankRestaurants, SORTS, type Filters, type SortKey } from "@/lib/ranking";
-import type { PageTokens, SearchResult } from "@/lib/places";
+import { PlacesError, searchRestaurants, type SearchResult } from "@/lib/places";
 import type { RestaurantSummary } from "@/lib/types";
 import { RestaurantCard } from "./RestaurantCard";
 import { PoweredByGoogle } from "./PoweredByGoogle";
+import { ErrorState } from "./ErrorState";
+import { CardSkeleton } from "./Skeletons";
 
 type Props = {
   locale: Locale;
-  initial: SearchResult;
   initialFilters: Filters;
   defaultM: number;
 };
@@ -32,17 +33,9 @@ const mergeUnique = (a: RestaurantSummary[], b: RestaurantSummary[]) => {
   return [...a, ...b.filter((r) => !ids.has(r.id))];
 };
 
-async function postSearch(query: string, tokens: PageTokens | null, near: { lat: number; lng: number } | null) {
-  const res = await fetch("/api/search", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ query, tokens, near }),
-  });
-  if (!res.ok) throw new Error(`search ${res.status}`);
-  return (await res.json()) as SearchResult;
-}
+const EMPTY: SearchResult = { results: [], tokens: {} };
 
-export function RestaurantExplorer({ locale, initial, initialFilters, defaultM }: Props) {
+export function RestaurantExplorer({ locale, initialFilters, defaultM }: Props) {
   const t = getDict(locale);
   const router = useRouter();
   const pathname = usePathname();
@@ -51,7 +44,8 @@ export function RestaurantExplorer({ locale, initial, initialFilters, defaultM }
   const [f, setF] = useState<Filters>(initialFilters);
   const [qDraft, setQDraft] = useState(initialFilters.q);
   // base = 按区域搜到的结果；nearData = 按距离搜到的结果
-  const [base, setBase] = useState<SearchResult>(initial);
+  const [base, setBase] = useState<SearchResult | null>(null);
+  const [fatal, setFatal] = useState<{ noKey: boolean } | null>(null);
   const [nearData, setNearData] = useState<SearchResult | null>(null);
   const [geo, setGeo] = useState<Geo>({ status: "idle" });
   const [loadingMore, setLoadingMore] = useState(false);
@@ -59,12 +53,23 @@ export function RestaurantExplorer({ locale, initial, initialFilters, defaultM }
 
   const near = useMemo(() => (geo.status === "ok" ? { lat: geo.lat, lng: geo.lng } : null), [geo]);
   const useNear = f.sort === "distance" && near != null;
-  const data = useNear && nearData ? nearData : base;
+  const data = (useNear && nearData ? nearData : base) ?? EMPTY;
+  const firstLoad = base == null && !fatal;
   const ranked = useMemo(() => rankRestaurants(data.results, f, near), [data.results, f, near]);
   const C = useMemo(() => meanRating(data.results), [data.results]);
-  const searchQuery = serializeFilters({ ...f, sort: "score" }, defaultM);
 
-  /** 搜索条件变化：写入网址，服务端重新搜索 */
+  // 首屏：按网址里的筛选条件搜索（搜索条件一变，整个组件会重新挂载）
+  useEffect(() => {
+    let cancelled = false;
+    searchRestaurants(initialFilters)
+      .then((r) => !cancelled && setBase(r))
+      .catch((err) => !cancelled && setFatal({ noKey: err instanceof PlacesError && err.code === "NO_KEY" }));
+    return () => {
+      cancelled = true;
+    };
+  }, [initialFilters]);
+
+  /** 搜索条件变化：写入网址，重新搜索 */
   function applySearch(patch: Partial<Filters>) {
     const next = { ...f, ...patch };
     setF(next);
@@ -97,17 +102,19 @@ export function RestaurantExplorer({ locale, initial, initialFilters, defaultM }
       return;
     }
     if (geo.status === "ok" && !nearData) {
-      postSearch(searchQuery, null, { lat: geo.lat, lng: geo.lng })
+      searchRestaurants(f, { lat: geo.lat, lng: geo.lng })
         .then(setNearData)
         .catch(() => setError(t.loadError));
     }
-  }, [f.sort, geo, nearData, searchQuery, t.loadError]);
+    // f 的其他字段变化会让组件重新挂载，这里只需关心排序和定位
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f.sort, geo, nearData, t.loadError]);
 
   async function loadMore() {
     setLoadingMore(true);
     setError(null);
     try {
-      const more = await postSearch(searchQuery, data.tokens, useNear ? near : null);
+      const more = await searchRestaurants(f, useNear ? near : null, data.tokens);
       const merged = { results: mergeUnique(data.results, more.results), tokens: more.tokens };
       if (useNear) setNearData(merged);
       else setBase(merged);
@@ -133,6 +140,8 @@ export function RestaurantExplorer({ locale, initial, initialFilters, defaultM }
     `shrink-0 border px-3 py-1.5 text-sm transition-colors cursor-pointer ${
       active ? "bg-ink text-paper border-ink" : "bg-paper border-ink/30 hover:border-ink"
     }`;
+
+  if (fatal) return <ErrorState locale={locale} detail={fatal.noKey ? t.errorNoKey : undefined} />;
 
   return (
     <div className="mx-auto max-w-6xl px-4">
@@ -248,7 +257,7 @@ export function RestaurantExplorer({ locale, initial, initialFilters, defaultM }
       {/* ── 结果信息 ── */}
       <div className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
         <div className="flex items-center gap-4">
-          <strong aria-live="polite">{isPending ? t.searching : t.shown(ranked.length)}</strong>
+          <strong aria-live="polite">{isPending || firstLoad ? t.searching : t.shown(ranked.length)}</strong>
           {hasFilters ? (
             <button
               type="button"
@@ -267,7 +276,15 @@ export function RestaurantExplorer({ locale, initial, initialFilters, defaultM }
 
       {/* ── 卡片列表 ── */}
       <div className={`transition-opacity ${isPending ? "opacity-40 pointer-events-none" : ""}`} aria-busy={isPending}>
-        {ranked.length ? (
+        {firstLoad ? (
+          <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+            {Array.from({ length: 6 }, (_, i) => (
+              <li key={i}>
+                <CardSkeleton />
+              </li>
+            ))}
+          </ul>
+        ) : ranked.length ? (
           <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {ranked.map((r, i) => (
               <li key={r.id}>

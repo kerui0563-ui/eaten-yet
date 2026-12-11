@@ -15,7 +15,7 @@ export function RestaurantCard({ r, locale, rank }: { r: RankedRestaurant; local
 
   return (
     <article className="group h-full bg-paper border border-ink flex flex-col transition-shadow hover:shadow-[6px_6px_0_0_#111]">
-      <Link href={`/${locale}/restaurant/${r.slug}`} className="flex flex-col flex-1">
+      <Link href={`/${locale}/restaurant/?id=${encodeURIComponent(r.id)}`} className="flex flex-col flex-1">
         <div className="relative aspect-[4/3] overflow-hidden bg-stone border-b border-ink">
           {r.photo ? (
             // eslint-disable-next-line @next/next/no-img-element

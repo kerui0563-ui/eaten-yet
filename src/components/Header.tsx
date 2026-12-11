@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { asset } from "@/lib/config";
 import { getDict, type Locale } from "@/lib/i18n";
 import { LanguageSwitch } from "./LanguageSwitch";
 
@@ -10,9 +11,9 @@ export function Header({ locale }: { locale: Locale }) {
         <Link href={`/${locale}`} className="flex items-center" aria-label={`吃了吗您呐 Eaten Yet? — ${t.home}`}>
           {/* 手机端只显示人物头像图标；平板以上显示完整 Logo（人物 + 毛笔字 + EATEN YET?） */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo-mark.svg" alt="" className="h-10 w-auto md:hidden" width={40} height={40} />
+          <img src={asset("/brand/logo-mark.svg")} alt="" className="h-10 w-auto md:hidden" width={40} height={40} />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo.svg" alt="" className="hidden md:block h-11 w-auto" width={200} height={44} />
+          <img src={asset("/brand/logo.svg")} alt="" className="hidden md:block h-11 w-auto" width={200} height={44} />
         </Link>
         <LanguageSwitch locale={locale} label={t.switchTo} ariaLabel={t.switchLabel} />
       </div>

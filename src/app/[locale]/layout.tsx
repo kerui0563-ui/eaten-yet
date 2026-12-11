@@ -5,7 +5,7 @@ import { brush, serif, serifSC } from "../fonts";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { HREFLANG, LOCALES, getDict, isLocale } from "@/lib/i18n";
-import { env } from "@/lib/env";
+import { asset, config } from "@/lib/config";
 
 export function generateStaticParams() {
   return LOCALES.map((locale) => ({ locale }));
@@ -16,10 +16,10 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
   if (!isLocale(locale)) return {};
   const t = getDict(locale);
   return {
-    metadataBase: new URL(env.siteUrl),
+    metadataBase: new URL(config.siteUrl),
     title: { default: `${t.siteName} · ${t.tagline}`, template: `%s · ${t.siteName}` },
     description: t.heroSub,
-    icons: { icon: "/brand/logo-mark.svg" },
+    icons: { icon: asset("/brand/logo-mark.svg") },
     openGraph: { siteName: "吃了吗您呐 Eaten Yet?", locale: locale === "zh" ? "zh_CN" : "en_NZ", type: "website" },
   };
 }

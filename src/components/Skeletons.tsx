@@ -41,6 +41,27 @@ export function ListSkeleton() {
   );
 }
 
+/** 只有筛选栏 + 卡片（页头已渲染时用） */
+export function ListResultsSkeleton() {
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading" className="mx-auto max-w-6xl px-4 py-6 space-y-4">
+      <div className="h-11 skeleton" />
+      <div className="flex gap-2 overflow-hidden">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="h-9 w-24 shrink-0 skeleton" />
+        ))}
+      </div>
+      <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 pt-6">
+        {Array.from({ length: 6 }, (_, i) => (
+          <li key={i}>
+            <CardSkeleton />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function DetailSkeleton() {
   return (
     <div role="status" aria-busy="true" aria-label="Loading" className="mx-auto max-w-6xl px-4 py-8">

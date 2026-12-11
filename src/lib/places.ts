@@ -1,19 +1,17 @@
 /**
- * Google Places API (New) 服务端客户端。
- * - API Key 只在这里使用，永远不会发送到浏览器。
- * - 默认 cache: "no-store"：评分、评论等内容每次实时获取，不长期缓存（只有 place_id 可以保存）。
+ * Google Places API (New) 浏览器端客户端（静态网站，没有自己的服务器）。
+ * - 使用 NEXT_PUBLIC_GOOGLE_MAPS_KEY，它会出现在页面里：务必在 Google Cloud 里按网站地址限制（见 src/lib/config.ts）。
+ * - cache: "no-store"：评分、评论等内容每次实时获取，不缓存（只有 place_id 可以保存）。
  */
-import { cache } from "react";
 import { getArea, nearestArea, searchRectangle } from "./areas";
 import { classifyCuisines, getCuisine, MAX_CUISINES, type CuisineKey } from "./cuisines";
 import type { Filters } from "./ranking";
-import { env } from "./env";
+import { config } from "./config";
 import { toSlug } from "./slug";
 import type { PhotoRef, PriceLevel, RestaurantDetail, RestaurantSummary, Review } from "./types";
 import type { Locale } from "./i18n";
 
-// 可用环境变量指向本地 mock 服务做测试；生产环境不要设置
-const BASE = process.env.GOOGLE_PLACES_BASE_URL ?? "https://places.googleapis.com/v1";
+const BASE = config.placesBase;
 
 export class PlacesError extends Error {
   constructor(
@@ -80,19 +78,15 @@ const FOOD_TYPES = /restaurant|cafe|coffee|bakery|food|meal_|brunch|breakfast|de
 
 export const googleLanguage = (locale: Locale) => (locale === "zh" ? "zh-CN" : "en");
 
-function fetchOptions(): RequestInit & { next?: { revalidate: number } } {
-  return env.cacheSeconds > 0 ? { next: { revalidate: env.cacheSeconds } } : { cache: "no-store" };
-}
-
 async function placesFetch<T>(path: string, init: RequestInit & { fieldMask: string }): Promise<T> {
-  if (!env.placesKey) throw new PlacesError("GOOGLE_PLACES_API_KEY is not set", 500, "NO_KEY");
+  if (!config.mapsKey) throw new PlacesError("NEXT_PUBLIC_GOOGLE_MAPS_KEY is not set", 500, "NO_KEY");
   const { fieldMask, headers, ...rest } = init;
   const res = await fetch(`${BASE}${path}`, {
     ...rest,
-    ...fetchOptions(),
+    cache: "no-store",
     headers: {
       "Content-Type": "application/json",
-      "X-Goog-Api-Key": env.placesKey,
+      "X-Goog-Api-Key": config.mapsKey,
       "X-Goog-FieldMask": fieldMask,
       ...headers,
     },
@@ -100,7 +94,7 @@ async function placesFetch<T>(path: string, init: RequestInit & { fieldMask: str
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     console.error(`[places] ${res.status} ${path}: ${body.slice(0, 500)}`);
-    const code = res.status === 404 ? "NOT_FOUND" : res.status === 429 ? "QUOTA" : "UPSTREAM";
+    const code = res.status === 404 || res.status === 400 ? "NOT_FOUND" : res.status === 429 ? "QUOTA" : "UPSTREAM";
     throw new PlacesError(`Places API ${res.status}`, res.status, code);
   }
   return (await res.json()) as T;
@@ -259,7 +253,7 @@ const DETAIL_FIELDS = [
   "editorialSummary",
 ].join(",");
 
-export const getRestaurant = cache(async (placeId: string, locale: Locale): Promise<RestaurantDetail> => {
+export async function getRestaurant(placeId: string, locale: Locale): Promise<RestaurantDetail> {
   const lang = googleLanguage(locale);
   const p = await placesFetch<GPlace>(
     `/places/${encodeURIComponent(placeId)}?languageCode=${lang}&regionCode=NZ`,
@@ -322,15 +316,9 @@ export const getRestaurant = cache(async (placeId: string, locale: Locale): Prom
     directionsUri,
     editorialSummary: p.editorialSummary?.text,
   };
-});
-
-// ── 照片：Place Photos (New)，只在 /api/photo 路由中调用 ─────────────
-export async function getPhotoUri(photoName: string, maxWidthPx: number): Promise<string> {
-  if (!env.placesKey) throw new PlacesError("GOOGLE_PLACES_API_KEY is not set", 500, "NO_KEY");
-  const url = `${BASE}/${photoName}/media?maxWidthPx=${maxWidthPx}&skipHttpRedirect=true`;
-  const res = await fetch(url, { cache: "no-store", headers: { "X-Goog-Api-Key": env.placesKey } });
-  if (!res.ok) throw new PlacesError(`Photo ${res.status}`, res.status, res.status === 404 ? "NOT_FOUND" : "UPSTREAM");
-  const data = (await res.json()) as { photoUri?: string };
-  if (!data.photoUri) throw new PlacesError("No photoUri", 502, "UPSTREAM");
-  return data.photoUri;
 }
+
+// ── 照片：Place Photos (New) ─────────────────────────────────────
+/** 直接作为 <img src>：Google 会 302 到真正的图片地址 */
+export const photoUrl = (photoName: string, maxWidthPx: number) =>
+  `${BASE}/${photoName}/media?maxWidthPx=${maxWidthPx}&key=${encodeURIComponent(config.mapsKey)}`;

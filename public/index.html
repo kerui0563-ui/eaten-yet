@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>吃了吗您呐 Eaten Yet?</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <link rel="alternate" hreflang="zh-Hans" href="zh/">
+  <link rel="alternate" hreflang="en" href="en/">
+  <script>
+    // 语言选择：用户手动选过的 NEXT_LOCALE cookie > 浏览器语言（中文在英文之前）> 英文
+    (function () {
+      var m = document.cookie.match(/(?:^|;\s*)NEXT_LOCALE=(zh|en)/);
+      var locale = m ? m[1] : "en";
+      if (!m) {
+        var langs = navigator.languages || [navigator.language || ""];
+        for (var i = 0; i < langs.length; i++) {
+          var l = String(langs[i]).toLowerCase();
+          if (l.indexOf("zh") === 0) { locale = "zh"; break; }
+          if (l.indexOf("en") === 0) { locale = "en"; break; }
+        }
+      }
+      location.replace(locale + "/" + location.search);
+    })();
+  </script>
+</head>
+<body style="font-family: serif; text-align: center; padding: 4rem 1rem">
+  <p><a href="zh/">中文</a> · <a href="en/">English</a></p>
+</body>
+</html>

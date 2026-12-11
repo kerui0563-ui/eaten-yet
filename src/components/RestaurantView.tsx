@@ -1,90 +1,69 @@
-import type { Metadata } from "next";
+"use client";
+
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { Suspense } from "react";
-import { PhotoCarousel } from "@/components/PhotoCarousel";
-import { Rating } from "@/components/Rating";
-import { OpenStatus } from "@/components/OpenStatus";
-import { SignatureDishes } from "@/components/SignatureDishes";
-import { ReviewList } from "@/components/ReviewList";
-import { MapEmbed } from "@/components/MapEmbed";
-import { PoweredByGoogle } from "@/components/PoweredByGoogle";
-import { DishesSkeleton } from "@/components/Skeletons";
-import { cuisineLabel, CUISINES } from "@/lib/cuisines";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { cuisineLabel } from "@/lib/cuisines";
 import { googleMapsLink, priceLabel, tripadvisorLink } from "@/lib/format";
-import { HREFLANG, LOCALES, getDict, isLocale, type Locale } from "@/lib/i18n";
+import { getDict, type Locale } from "@/lib/i18n";
 import { getRestaurant, PlacesError } from "@/lib/places";
-import { placeIdFromSlug } from "@/lib/slug";
 import type { RestaurantDetail } from "@/lib/types";
+import { ErrorState } from "./ErrorState";
+import { MapEmbed } from "./MapEmbed";
+import { OpenStatus } from "./OpenStatus";
+import { PhotoCarousel } from "./PhotoCarousel";
+import { PoweredByGoogle } from "./PoweredByGoogle";
+import { Rating } from "./Rating";
+import { ReviewList } from "./ReviewList";
+import { SignatureDishes } from "./SignatureDishes";
+import { DetailSkeleton } from "./Skeletons";
 
-export const dynamic = "force-dynamic";
+type State =
+  | { status: "loading" }
+  | { status: "ok"; r: RestaurantDetail }
+  | { status: "notFound" }
+  | { status: "error"; noKey: boolean };
 
-async function load(slug: string, locale: Locale): Promise<RestaurantDetail> {
-  const id = placeIdFromSlug(slug);
-  if (!id) notFound();
-  try {
-    return await getRestaurant(id, locale);
-  } catch (err) {
-    // Google 对无效/已删除的 place_id 返回 400 或 404
-    if (err instanceof PlacesError && (err.code === "NOT_FOUND" || err.status === 400)) notFound();
-    throw err;
-  }
-}
+const isPlaceId = (id: string | null): id is string => !!id && /^[A-Za-z0-9_-]{10,}$/.test(id);
 
-export async function generateMetadata({ params }: PageProps<"/[locale]/restaurant/[slug]">): Promise<Metadata> {
-  const { locale, slug } = await params;
-  if (!isLocale(locale)) return {};
+export function RestaurantView({ locale }: { locale: Locale }) {
   const t = getDict(locale);
-  let r: RestaurantDetail;
-  try {
-    r = await load(slug, locale);
-  } catch {
-    return { title: t.errorTitle };
-  }
-  const cuisine = r.cuisines.map(cuisineLabel).join(" / ");
-  const rating = r.rating != null ? `${r.rating.toFixed(1)}★ · ${t.reviews(String(r.userRatingCount))}` : t.noRating;
-  const description =
-    locale === "zh"
-      ? `${r.name}：${cuisine}，${rating}。地址：${r.address}。查看招牌菜、营业时间与最新 Google 评论。`
-      : `${r.name} — ${cuisine}, ${rating}. ${r.address}. Signature dishes, opening hours and the latest Google reviews.`;
-  return {
-    title: r.name,
-    description,
-    alternates: {
-      canonical: `/${locale}/restaurant/${r.slug}`,
-      languages: {
-        ...Object.fromEntries(LOCALES.map((l) => [HREFLANG[l], `/${l}/restaurant/${r.slug}`])),
-        "x-default": `/en/restaurant/${r.slug}`,
-      },
-    },
-    openGraph: { title: r.name, description, type: "website" },
-  };
-}
+  const id = useSearchParams().get("id");
+  const [state, setState] = useState<State>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
-export default async function RestaurantPage({ params }: PageProps<"/[locale]/restaurant/[slug]">) {
-  const { locale, slug } = await params;
-  if (!isLocale(locale)) notFound();
-  const t = getDict(locale);
-  const r = await load(slug, locale);
+  useEffect(() => {
+    if (!isPlaceId(id)) return setState({ status: "notFound" });
+    let cancelled = false;
+    setState({ status: "loading" });
+    getRestaurant(id, locale)
+      .then((r) => !cancelled && setState({ status: "ok", r }))
+      .catch((err) => {
+        if (cancelled) return;
+        if (err instanceof PlacesError && err.code === "NOT_FOUND") setState({ status: "notFound" });
+        else setState({ status: "error", noKey: err instanceof PlacesError && err.code === "NO_KEY" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, locale, attempt]);
+
+  // 浏览器标签页标题
+  useEffect(() => {
+    if (state.status === "ok") document.title = `${state.r.name} · ${t.siteName}`;
+  }, [state, t.siteName]);
+
+  if (state.status === "loading") return <DetailSkeleton />;
+  if (state.status === "notFound") return <ErrorState locale={locale} title={t.notFoundTitle} />;
+  if (state.status === "error")
+    return <ErrorState locale={locale} detail={state.noKey ? t.errorNoKey : undefined} onRetry={() => setAttempt((a) => a + 1)} />;
+
+  const { r } = state;
   const price = priceLabel(r.priceLevel);
-
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Restaurant",
-    name: r.name,
-    address: r.address,
-    telephone: r.internationalPhone,
-    url: r.websiteUri,
-    servesCuisine: r.cuisines.map((c) => CUISINES.find((x) => x.key === c)!.en),
-    priceRange: price ?? undefined,
-    geo: r.location ? { "@type": "GeoCoordinates", latitude: r.location.lat, longitude: r.location.lng } : undefined,
-  };
-
   const btn = "inline-flex items-center justify-center gap-2 px-4 py-3 border border-ink text-sm font-bold transition-colors";
 
   return (
     <article className="mx-auto max-w-6xl px-4 py-8">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <Link href={`/${locale}`} className="text-sm hover:text-chili">
         {t.back}
       </Link>
@@ -163,15 +142,13 @@ export default async function RestaurantPage({ params }: PageProps<"/[locale]/re
         </div>
       </div>
 
-      {/* ── 招牌菜：AI 分析较慢，流式加载，不阻塞首屏 ── */}
+      {/* ── 招牌菜 ── */}
       <section className="mt-14">
         <h2 className="rule pt-3 flex items-baseline justify-between gap-4">
           <span className="font-brush text-4xl">{t.signatureDishes}</span>
           <span className="kicker text-muted">Signature dishes</span>
         </h2>
-        <Suspense fallback={<DishesSkeleton />}>
-          <SignatureDishes placeId={r.id} name={r.name} reviews={r.reviews} locale={locale} />
-        </Suspense>
+        <SignatureDishes placeId={r.id} locale={locale} />
       </section>
 
       {/* ── 评论 + 地图 ── */}
